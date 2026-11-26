@@ -22,6 +22,7 @@ import {
   clearAllRecordsFromCloud,
   syncOfflineRecordsToCloud,
   updateCustomerRecordsInCloud,
+  updateRecordReminderStatusInCloud,
 } from './lib/firebase';
 import {
   updateSessionHeartbeat,
@@ -315,6 +316,8 @@ export default function App() {
         notes: recordData.notes || '',
         isOffline: isNowOffline,
         syncedAt: isNowOffline ? '' : new Date().toISOString(),
+        reminderCalledAt: existing?.reminderCalledAt || '',
+        reminderSmsSentAt: existing?.reminderSmsSentAt || '',
       };
 
       setRecords((prev) => {
@@ -568,6 +571,69 @@ export default function App() {
     );
   };
 
+  // Toggle overdue oil reminder status ("Telefon qilindi" / "SMS yuborildi") without removing from overdue list
+  const handleToggleOverdueReminder = async (
+    recordId: string,
+    type: 'call' | 'sms',
+    customerName: string,
+    carPlate: string
+  ) => {
+    const target = records.find((r) => r.id === recordId);
+    if (!target) return;
+
+    const isCurrentlyMarked =
+      type === 'call' ? Boolean(target.reminderCalledAt) : Boolean(target.reminderSmsSentAt);
+    const nextValue = isCurrentlyMarked ? '' : new Date().toISOString();
+    const isNowOffline = !navigator.onLine;
+
+    const updatePayload =
+      type === 'call'
+        ? { reminderCalledAt: nextValue }
+        : { reminderSmsSentAt: nextValue };
+
+    // 1. Update local state and localStorage immediately
+    setRecords((prev) => {
+      const next = prev.map((r) =>
+        r.id === recordId
+          ? {
+              ...r,
+              ...updatePayload,
+              ...(isNowOffline ? { isOffline: true } : {}),
+            }
+          : r
+      );
+      try {
+        localStorage.setItem(STORAGE_KEY_RECORDS, JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+
+    // 2. Sync to Firestore if online
+    if (!isNowOffline) {
+      updateRecordReminderStatusInCloud(recordId, updatePayload).then((ok) => {
+        if (!ok) {
+          setRecords((prev) =>
+            prev.map((r) => (r.id === recordId ? { ...r, isOffline: true } : r))
+          );
+        }
+      });
+    }
+
+    const label = type === 'call' ? 'Telefon qilindi' : 'SMS yuborildi';
+    showToast(
+      isCurrentlyMarked
+        ? `${customerName} (${carPlate}): "${label}" belgisi olib tashlandi.`
+        : `${customerName} (${carPlate}): "${label}" deb belgilandi!`,
+      isCurrentlyMarked ? 'info' : 'success'
+    );
+
+    await createAdminLog(
+      isCurrentlyMarked ? "Eslatma Belgisi Olib Tashlandi" : `Eslatma: ${label}`,
+      `Mijoz: ${customerName} (${carPlate}) — ${label} holati ${isCurrentlyMarked ? "bekor qilindi" : "belgilandi"}`,
+      auth.username || 'daewoonargiz'
+    );
+  };
+
   // Open Create Modal
   const handleOpenCreate = () => {
     setEditingRecord(null);
@@ -730,6 +796,8 @@ export default function App() {
           setEditingRecord(null);
           setIsFormModalOpen(true);
         }}
+        onToggleReminder={handleToggleOverdueReminder}
+        username={auth.username || 'daewoonargiz'}
       />
 
       {/* Modal: Customer History Timeline */}

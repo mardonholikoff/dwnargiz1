@@ -5,14 +5,13 @@ import {
   getOverdueOilCustomers,
   OIL_REMINDER_SMS_TEMPLATE,
   getOilReminderSmsHref,
-  formatSmsPhoneNumber
 } from '../lib/oilUtils';
 import {
   X,
   Droplet,
   Phone,
+  PhoneCall,
   Car,
-  Calendar,
   Clock,
   MessageSquare,
   History,
@@ -20,12 +19,12 @@ import {
   AlertTriangle,
   ChevronRight,
   ShieldAlert,
-  User,
   Copy,
   Check,
+  CheckCircle2,
   FileText,
   ChevronDown,
-  ChevronUp
+  ChevronUp,
 } from 'lucide-react';
 
 interface OverdueOilModalProps {
@@ -34,7 +33,21 @@ interface OverdueOilModalProps {
   records: ServiceRecord[];
   onSelectCustomer: (carPlate: string, customerName?: string) => void;
   onNewServiceForCustomer: (carPlate: string, customerName?: string, phone?: string, carModel?: string) => void;
+  onToggleReminder?: (recordId: string, type: 'call' | 'sms', customerName: string, carPlate: string) => void;
   username?: string;
+}
+
+type ContactFilter = 'all' | 'unmarked' | 'called' | 'sms';
+
+function formatShortTimestamp(isoDate?: string): string {
+  if (!isoDate) return '';
+  const d = new Date(isoDate);
+  if (isNaN(d.getTime())) return '';
+  const day = String(d.getDate()).padStart(2, '0');
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  const hours = String(d.getHours()).padStart(2, '0');
+  const minutes = String(d.getMinutes()).padStart(2, '0');
+  return `${day}.${month} ${hours}:${minutes}`;
 }
 
 export const OverdueOilModal: React.FC<OverdueOilModalProps> = ({
@@ -43,13 +56,16 @@ export const OverdueOilModal: React.FC<OverdueOilModalProps> = ({
   records,
   onSelectCustomer,
   onNewServiceForCustomer,
+  onToggleReminder,
   username = 'daewoonargiz',
 }) => {
   const [showTemplate, setShowTemplate] = useState<boolean>(false);
   const [copiedTemplate, setCopiedTemplate] = useState<boolean>(false);
+  const [contactFilter, setContactFilter] = useState<ContactFilter>('all');
 
   useEffect(() => {
     if (isOpen) {
+      setContactFilter('all');
       createAdminLog(
         "Moy Vaqti O'tganlar Ko'rildi",
         "1 oydan ortiq vaqt ilgari moy almashtirgan mijozlar ro'yxati va eslatma oynasi ochildi",
@@ -71,7 +87,35 @@ export const OverdueOilModal: React.FC<OverdueOilModalProps> = ({
     return getOverdueOilCustomers(records);
   }, [records]);
 
-  const filteredOverdueList = overdueCustomers;
+  // Contact status summary counts
+  const contactStats = useMemo(() => {
+    let calledCount = 0;
+    let smsCount = 0;
+    let unmarkedCount = 0;
+    overdueCustomers.forEach((item) => {
+      const hasCall = Boolean(item.latestOilRecord.reminderCalledAt);
+      const hasSms = Boolean(item.latestOilRecord.reminderSmsSentAt);
+      if (hasCall) calledCount += 1;
+      if (hasSms) smsCount += 1;
+      if (!hasCall && !hasSms) unmarkedCount += 1;
+    });
+    return { calledCount, smsCount, unmarkedCount };
+  }, [overdueCustomers]);
+
+  const filteredOverdueList = useMemo(() => {
+    if (contactFilter === 'unmarked') {
+      return overdueCustomers.filter(
+        (item) => !item.latestOilRecord.reminderCalledAt && !item.latestOilRecord.reminderSmsSentAt
+      );
+    }
+    if (contactFilter === 'called') {
+      return overdueCustomers.filter((item) => Boolean(item.latestOilRecord.reminderCalledAt));
+    }
+    if (contactFilter === 'sms') {
+      return overdueCustomers.filter((item) => Boolean(item.latestOilRecord.reminderSmsSentAt));
+    }
+    return overdueCustomers;
+  }, [overdueCustomers, contactFilter]);
 
   if (!isOpen) return null;
 
@@ -85,7 +129,7 @@ export const OverdueOilModal: React.FC<OverdueOilModalProps> = ({
               <Droplet className="w-5 h-5 text-amber-400 animate-pulse" />
             </div>
             <div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
                 <h2 className="text-base sm:text-lg font-bold text-white">
                   Moy Almashtirish Vaqti Kelgan Mijozlar
                 </h2>
@@ -123,6 +167,61 @@ export const OverdueOilModal: React.FC<OverdueOilModalProps> = ({
             </button>
           </div>
         </div>
+
+        {/* Contact Status Filter Bar */}
+        {overdueCustomers.length > 0 && (
+          <div className="px-4 py-2.5 bg-slate-950/70 border-b border-slate-800/90 flex items-center gap-2 flex-wrap shrink-0">
+            <button
+              type="button"
+              onClick={() => setContactFilter('all')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer border ${
+                contactFilter === 'all'
+                  ? 'bg-amber-500/20 text-amber-300 border-amber-500/50'
+                  : 'bg-slate-900 text-slate-400 hover:text-white border-slate-800'
+              }`}
+            >
+              Barchasi ({overdueCustomers.length})
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setContactFilter('unmarked')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all cursor-pointer border ${
+                contactFilter === 'unmarked'
+                  ? 'bg-slate-700 text-white border-slate-500'
+                  : 'bg-slate-900 text-slate-400 hover:text-white border-slate-800'
+              }`}
+            >
+              Belgilanmagan ({contactStats.unmarkedCount})
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setContactFilter('called')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer border ${
+                contactFilter === 'called'
+                  ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/50'
+                  : 'bg-slate-900 text-slate-400 hover:text-emerald-300 border-slate-800'
+              }`}
+            >
+              <PhoneCall className="w-3.5 h-3.5 text-emerald-400" />
+              <span>Telefon qilindi ({contactStats.calledCount})</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setContactFilter('sms')}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer border ${
+                contactFilter === 'sms'
+                  ? 'bg-sky-500/20 text-sky-300 border-sky-500/50'
+                  : 'bg-slate-900 text-slate-400 hover:text-sky-300 border-slate-800'
+              }`}
+            >
+              <MessageSquare className="w-3.5 h-3.5 text-sky-400" />
+              <span>SMS yuborildi ({contactStats.smsCount})</span>
+            </button>
+          </div>
+        )}
 
         {/* SMS Template Preview Drawer */}
         {showTemplate && (
@@ -169,7 +268,9 @@ export const OverdueOilModal: React.FC<OverdueOilModalProps> = ({
                 <Droplet className="w-6 h-6" />
               </div>
               <p className="text-slate-400 text-xs font-medium">
-                Siz tanlagan mezonga mos moy muddati kelgan mijozlar topilmadi.
+                {contactFilter === 'all'
+                  ? "Siz tanlagan mezonga mos moy muddati kelgan mijozlar topilmadi."
+                  : "Ushbu filtr bo'yicha mijozlar topilmadi."}
               </p>
             </div>
           ) : (
@@ -177,6 +278,10 @@ export const OverdueOilModal: React.FC<OverdueOilModalProps> = ({
               const { key, plate, customerName, phoneNumber, carModel, latestOilRecord, daysAgo, thresholdDays, isCustomInterval, totalServices } = item;
               const formattedPhone = phoneNumber || latestOilRecord.phoneNumber || '';
               const cleanPhone = formattedPhone.replace(/\s+/g, '');
+
+              const isCalled = Boolean(latestOilRecord.reminderCalledAt);
+              const isSmsSent = Boolean(latestOilRecord.reminderSmsSentAt);
+              const isContacted = isCalled || isSmsSent;
 
               // Determine urgency level badge
               let UrgencyBadge = (
@@ -226,8 +331,40 @@ export const OverdueOilModal: React.FC<OverdueOilModalProps> = ({
               return (
                 <div
                   key={key}
-                  className="bg-slate-950 border border-slate-800 hover:border-amber-500/40 rounded-2xl p-4 space-y-3 transition-all hover:bg-slate-900/60 shadow-md group"
+                  className={`bg-slate-950 border rounded-2xl p-4 space-y-3 transition-all hover:bg-slate-900/60 shadow-md group ${
+                    isContacted
+                      ? 'border-emerald-500/40 hover:border-emerald-400/60'
+                      : 'border-slate-800 hover:border-amber-500/40'
+                  }`}
                 >
+                  {/* Contact Status Badges Banner on Top of Card */}
+                  {isContacted && (
+                    <div className="flex items-center gap-2 flex-wrap pb-2 border-b border-slate-800/70">
+                      {isCalled && (
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-300 border border-emerald-500/40 text-[11px] font-bold">
+                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                          <span>Telefon qilindi</span>
+                          {latestOilRecord.reminderCalledAt && (
+                            <span className="text-[10px] text-emerald-300/80 font-mono font-normal">
+                              • {formatShortTimestamp(latestOilRecord.reminderCalledAt)}
+                            </span>
+                          )}
+                        </span>
+                      )}
+                      {isSmsSent && (
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-sky-500/15 text-sky-300 border border-sky-500/40 text-[11px] font-bold">
+                          <CheckCircle2 className="w-3.5 h-3.5 text-sky-400 shrink-0" />
+                          <span>SMS yuborildi</span>
+                          {latestOilRecord.reminderSmsSentAt && (
+                            <span className="text-[10px] text-sky-300/80 font-mono font-normal">
+                              • {formatShortTimestamp(latestOilRecord.reminderSmsSentAt)}
+                            </span>
+                          )}
+                        </span>
+                      )}
+                    </div>
+                  )}
+
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 border-b border-slate-800/80 pb-3">
                     {/* Customer & Car Info */}
                     <div className="flex items-start gap-3">
@@ -300,6 +437,74 @@ export const OverdueOilModal: React.FC<OverdueOilModalProps> = ({
                     </div>
                   </div>
 
+                  {/* Reminder Status Mark Toggles (Telefon qilindi / SMS yuborildi) */}
+                  {onToggleReminder && (
+                    <div className="flex items-center justify-between gap-2 flex-wrap bg-slate-900/50 border border-slate-800/80 rounded-xl px-3 py-2">
+                      <span className="text-[11px] font-semibold text-slate-400">
+                        Holatni belgilash:
+                      </span>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onToggleReminder(latestOilRecord.id, 'call', customerName, plate)
+                          }
+                          className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 border transition-all cursor-pointer active:scale-95 ${
+                            isCalled
+                              ? 'bg-emerald-600/25 text-emerald-300 border-emerald-500/60 hover:bg-emerald-600/35 shadow-sm shadow-emerald-950/50'
+                              : 'bg-slate-900 text-slate-300 border-slate-700 hover:border-emerald-500/50 hover:text-emerald-300'
+                          }`}
+                          title={
+                            isCalled
+                              ? '"Telefon qilindi" belgisini olib tashlash'
+                              : '"Telefon qilindi" deb belgilash'
+                          }
+                        >
+                          <span
+                            className={`w-4 h-4 rounded flex items-center justify-center border ${
+                              isCalled
+                                ? 'bg-emerald-500 border-emerald-400 text-slate-950'
+                                : 'border-slate-600 bg-slate-950'
+                            }`}
+                          >
+                            {isCalled && <Check className="w-3 h-3 stroke-[3]" />}
+                          </span>
+                          <PhoneCall className={`w-3.5 h-3.5 ${isCalled ? 'text-emerald-400' : 'text-slate-400'}`} />
+                          <span>Telefon qilindi</span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onToggleReminder(latestOilRecord.id, 'sms', customerName, plate)
+                          }
+                          className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 border transition-all cursor-pointer active:scale-95 ${
+                            isSmsSent
+                              ? 'bg-sky-600/25 text-sky-300 border-sky-500/60 hover:bg-sky-600/35 shadow-sm shadow-sky-950/50'
+                              : 'bg-slate-900 text-slate-300 border-slate-700 hover:border-sky-500/50 hover:text-sky-300'
+                          }`}
+                          title={
+                            isSmsSent
+                              ? '"SMS yuborildi" belgisini olib tashlash'
+                              : '"SMS yuborildi" deb belgilash'
+                          }
+                        >
+                          <span
+                            className={`w-4 h-4 rounded flex items-center justify-center border ${
+                              isSmsSent
+                                ? 'bg-sky-500 border-sky-400 text-slate-950'
+                                : 'border-slate-600 bg-slate-950'
+                            }`}
+                          >
+                            {isSmsSent && <Check className="w-3 h-3 stroke-[3]" />}
+                          </span>
+                          <MessageSquare className={`w-3.5 h-3.5 ${isSmsSent ? 'text-sky-400' : 'text-slate-400'}`} />
+                          <span>SMS yuborildi</span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
+
                   {/* Action Buttons */}
                   <div className="flex items-center justify-between gap-2 pt-1 flex-wrap">
                     {/* History Button */}
@@ -367,8 +572,8 @@ export const OverdueOilModal: React.FC<OverdueOilModalProps> = ({
         {/* Modal Footer */}
         <div className="p-3.5 bg-slate-950 border-t border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-400 shrink-0">
           <div className="flex items-center gap-2 text-slate-400 text-[11px] sm:text-xs">
-            <span className="text-amber-400 font-bold">💬 SMS Xizmati:</span>
-            <span>Mijoz kartasidagi "SMS Xabar" tugmasi bosilganda telefoningizda tayyor xabar bilan SMS ochiladi.</span>
+            <span className="text-emerald-400 font-bold">✓ Eslatma:</span>
+            <span>"Telefon qilindi" yoki "SMS yuborildi" belgilansa ham mijoz ro'yxatda qoladi — faqat ustida belgi chiqadi.</span>
           </div>
           <button
             onClick={onClose}
@@ -381,3 +586,4 @@ export const OverdueOilModal: React.FC<OverdueOilModalProps> = ({
     </div>
   );
 };
+

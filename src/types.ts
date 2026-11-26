@@ -17,6 +17,8 @@ export interface ServiceRecord {
   notes?: string;             // Qo'shimcha izoh
   isOffline?: boolean;        // Offline holatda kiritilgan yozuv
   syncedAt?: string;          // Sinxronlangan vaqti
+  reminderCalledAt?: string;  // Moy eslatmasi: telefon qilindi vaqti (ISO)
+  reminderSmsSentAt?: string; // Moy eslatmasi: SMS yuborildi vaqti (ISO)
 }
 
 export type RecordStatus = 'bajarildi' | 'jarayonda' | 'kutilmoqda';

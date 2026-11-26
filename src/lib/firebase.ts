@@ -303,6 +303,41 @@ export async function updateCustomerRecordsInCloud(
 }
 
 /**
+ * Update overdue reminder contact status (called / SMS sent) on a single service record in Firestore
+ */
+export async function updateRecordReminderStatusInCloud(
+  recordId: string,
+  reminderUpdate: {
+    reminderCalledAt?: string;
+    reminderSmsSentAt?: string;
+  }
+): Promise<boolean> {
+  if (!db || !recordId) return false;
+
+  const updatePromise = (async () => {
+    try {
+      const docRef = doc(db, RECORDS_COLLECTION, recordId);
+      const payload: Record<string, any> = {
+        syncedAt: new Date().toISOString(),
+      };
+      if (reminderUpdate.reminderCalledAt !== undefined) {
+        payload.reminderCalledAt = reminderUpdate.reminderCalledAt;
+      }
+      if (reminderUpdate.reminderSmsSentAt !== undefined) {
+        payload.reminderSmsSentAt = reminderUpdate.reminderSmsSentAt;
+      }
+      await setDoc(docRef, payload, { merge: true });
+      return true;
+    } catch (err) {
+      console.warn('Failed to update record reminder status in Firestore:', err);
+      return false;
+    }
+  })();
+
+  return withTimeout(updatePromise, 4000, false);
+}
+
+/**
  * Catalog item management (Custom Oil types & Spare Parts)
  */
 export interface CatalogData {

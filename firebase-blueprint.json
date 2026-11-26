@@ -19,7 +19,9 @@
         "costUzs": { "type": ["number", "string"] },
         "notes": { "type": "string" },
         "isOffline": { "type": "boolean" },
-        "syncedAt": { "type": "string" }
+        "syncedAt": { "type": "string" },
+        "reminderCalledAt": { "type": "string" },
+        "reminderSmsSentAt": { "type": "string" }
       },
       "required": ["id", "createdAt", "customerName", "phoneNumber", "carPlate"]
     }
