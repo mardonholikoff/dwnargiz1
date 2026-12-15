@@ -1,8 +1,9 @@
-const CACHE_NAME = 'daewoo-nargiz-v2';
+const CACHE_NAME = 'daewoo-nargiz-v3';
 const ASSETS_TO_CACHE = [
   '/',
   '/index.html',
-  '/manifest.json'
+  '/manifest.json',
+  '/oil-icon.svg'
 ];
 
 // Install Event
