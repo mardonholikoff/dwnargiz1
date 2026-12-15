@@ -14,7 +14,8 @@ import { OverdueOilModal } from './components/OverdueOilModal';
 import { FullAnalyticsModal } from './components/FullAnalyticsModal';
 import { AdminDashboardModal } from './components/AdminDashboardModal';
 import { AdminStandaloneDashboard } from './components/AdminStandaloneDashboard';
-import { Wrench, Check, AlertCircle, Plus } from 'lucide-react';
+import { MobileServiceHome } from './components/MobileServiceHome';
+import { Check, AlertCircle } from 'lucide-react';
 import {
   subscribeToRecords,
   saveRecordToCloud,
@@ -76,6 +77,7 @@ export default function App() {
   // Modals state
   const [isFormModalOpen, setIsFormModalOpen] = useState(false);
   const [editingRecord, setEditingRecord] = useState<ServiceRecord | null>(null);
+  const [prefillPlate, setPrefillPlate] = useState<string | null>(null);
   const [printingRecord, setPrintingRecord] = useState<ServiceRecord | null>(null);
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);
   const [isOverdueOilModalOpen, setIsOverdueOilModalOpen] = useState(false);
@@ -476,6 +478,7 @@ export default function App() {
     }
 
     setEditingRecord(record);
+    setPrefillPlate(null);
     setIsFormModalOpen(true);
   };
 
@@ -637,6 +640,7 @@ export default function App() {
   // Open Create Modal
   const handleOpenCreate = () => {
     setEditingRecord(null);
+    setPrefillPlate(null);
     setIsFormModalOpen(true);
   };
 
@@ -650,6 +654,7 @@ export default function App() {
   const handleNewServiceForCustomerFromModal = (latestRec: ServiceRecord) => {
     setSelectedCustomerPlate(null);
     setEditingRecord(null);
+    setPrefillPlate(latestRec.carPlate || null);
     setIsFormModalOpen(true);
   };
 
@@ -719,47 +724,75 @@ export default function App() {
         </div>
       )}
 
-      {/* Navigation Header */}
-      <Header
-        username={auth.username || 'daewoonargiz'}
-        totalRecords={records.length}
-        oilOverMonthCount={oilOverMonthCount}
-        onOpenNewModal={handleOpenCreate}
-        onOpenExportModal={() => setIsExportModalOpen(true)}
-        onLogout={handleLogout}
-        onOpenOverdueOilModal={() => setIsOverdueOilModalOpen(true)}
-        onOpenAnalyticsModal={() => setIsAnalyticsModalOpen(true)}
-      />
-
-      {/* PWA & Network Online/Offline Sync Bar */}
-      <PWAInstallBar
-        isOnline={isOnline}
-        offlineRecordsCount={offlineRecordsCount}
-        onSyncAll={handleSyncAllOffline}
-      />
-
-      {/* Main Content Area */}
-      <main className="max-w-6xl mx-auto px-3.5 sm:px-6 lg:px-8 py-6 sm:py-8 pb-16 space-y-6 my-2 sm:my-4">
-        {/* Statistics Bar */}
-        <StatsBar
-          records={records}
-          onOpenOverdueOilModal={() => setIsOverdueOilModalOpen(true)}
-        />
-
-        {/* Database Records Table & Search */}
-        <RecordsList
-          records={records}
+      {/* Mobile & Tablet Dedicated 5-Button Full-Width Interface for daewoonargiz */}
+      <div className="block lg:hidden">
+        <MobileServiceHome
           username={auth.username || 'daewoonargiz'}
+          isOnline={isOnline}
+          offlineRecordsCount={offlineRecordsCount}
+          records={records}
+          onLogout={handleLogout}
+          onOpenNewModal={handleOpenCreate}
+          onNewServiceForCustomer={(plate) => {
+            setSelectedCustomerPlate(null);
+            setEditingRecord(null);
+            setPrefillPlate(plate);
+            setIsFormModalOpen(true);
+          }}
           onEdit={handleOpenEdit}
           onDelete={handleDeleteRecord}
           onPrint={(rec) => setPrintingRecord(rec)}
-          onOpenNewModal={handleOpenCreate}
           onSelectCustomer={handleSelectCustomer}
           onSyncRecord={handleSyncRecord}
           onSyncAllOffline={handleSyncAllOffline}
+          onToggleReminder={handleToggleOverdueReminder}
+        />
+      </div>
+
+      {/* Desktop View */}
+      <div className="hidden lg:block">
+        {/* Navigation Header */}
+        <Header
+          username={auth.username || 'daewoonargiz'}
+          totalRecords={records.length}
+          oilOverMonthCount={oilOverMonthCount}
+          onOpenNewModal={handleOpenCreate}
+          onOpenExportModal={() => setIsExportModalOpen(true)}
+          onLogout={handleLogout}
+          onOpenOverdueOilModal={() => setIsOverdueOilModalOpen(true)}
           onOpenAnalyticsModal={() => setIsAnalyticsModalOpen(true)}
         />
-      </main>
+
+        {/* PWA & Network Online/Offline Sync Bar */}
+        <PWAInstallBar
+          isOnline={isOnline}
+          offlineRecordsCount={offlineRecordsCount}
+          onSyncAll={handleSyncAllOffline}
+        />
+
+        {/* Main Content Area */}
+        <main className="max-w-6xl mx-auto px-3.5 sm:px-6 lg:px-8 py-6 sm:py-8 pb-16 space-y-6 my-2 sm:my-4">
+          {/* Statistics Bar */}
+          <StatsBar
+            records={records}
+            onOpenOverdueOilModal={() => setIsOverdueOilModalOpen(true)}
+          />
+
+          {/* Database Records Table & Search */}
+          <RecordsList
+            records={records}
+            username={auth.username || 'daewoonargiz'}
+            onEdit={handleOpenEdit}
+            onDelete={handleDeleteRecord}
+            onPrint={(rec) => setPrintingRecord(rec)}
+            onOpenNewModal={handleOpenCreate}
+            onSelectCustomer={handleSelectCustomer}
+            onSyncRecord={handleSyncRecord}
+            onSyncAllOffline={handleSyncAllOffline}
+            onOpenAnalyticsModal={() => setIsAnalyticsModalOpen(true)}
+          />
+        </main>
+      </div>
 
       {/* Modal: Full Analytics & Customer Breakdown with Excel Export */}
       <FullAnalyticsModal
@@ -794,6 +827,7 @@ export default function App() {
         onNewServiceForCustomer={(plate, name) => {
           setSelectedCustomerPlate(null);
           setEditingRecord(null);
+          setPrefillPlate(plate || null);
           setIsFormModalOpen(true);
         }}
         onToggleReminder={handleToggleOverdueReminder}
@@ -815,10 +849,14 @@ export default function App() {
       {/* Modal: New / Edit Service Record */}
       <RecordFormModal
         isOpen={isFormModalOpen}
-        onClose={() => setIsFormModalOpen(false)}
+        onClose={() => {
+          setIsFormModalOpen(false);
+          setPrefillPlate(null);
+        }}
         onSave={handleSaveRecord}
         initialData={editingRecord}
         existingRecords={records}
+        prefillPlate={prefillPlate}
       />
 
       {/* Modal: Print Receipt Sheet */}
@@ -847,16 +885,6 @@ export default function App() {
         onClearAllRecords={handleResetToDemo}
       />
 
-      {/* Mobile Floating Action Button (FAB) for Instant Service Addition */}
-      <div className="sm:hidden fixed bottom-5 right-5 z-40">
-        <button
-          onClick={handleOpenCreate}
-          className="flex items-center gap-2 px-4 py-3 bg-gradient-to-r from-blue-600 to-indigo-600 active:from-blue-700 active:to-indigo-700 text-white font-bold text-xs rounded-full shadow-2xl shadow-blue-500/50 border border-blue-400/40 cursor-pointer active:scale-95 transition-all"
-        >
-          <Plus className="w-5 h-5 text-white" />
-          <span>+ Yangi Yozuv</span>
-        </button>
-      </div>
     </div>
   );
 }

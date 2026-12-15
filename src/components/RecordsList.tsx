@@ -282,19 +282,19 @@ export const RecordsList: React.FC<RecordsListProps> = ({
           {/* Live Search Input */}
           <div className="relative flex-1">
             <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-500">
-              <Search className="w-4 h-4" />
+              <Search className="w-5 h-5 lg:w-4 lg:h-4" />
             </div>
             <input
               type="text"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               placeholder="Ism, telefon, davlat raqami, model, moy yoki zapchast bo'yicha qidirish..."
-              className="w-full pl-10 pr-16 py-2.5 bg-slate-950/80 border border-slate-800 rounded-xl text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all"
+              className="w-full pl-11 lg:pl-10 pr-20 py-3.5 lg:py-2.5 bg-slate-950/80 border border-slate-800 rounded-xl text-base lg:text-sm text-white placeholder-slate-500 focus:outline-none focus:border-blue-500 focus:ring-1 focus:ring-blue-500 transition-all"
             />
             {searchTerm && (
               <button
                 onClick={() => setSearchTerm('')}
-                className="absolute inset-y-0 right-0 pr-3 flex items-center text-xs text-slate-400 hover:text-white"
+                className="absolute inset-y-0 right-0 pr-3 flex items-center text-xs font-bold text-slate-400 hover:text-white cursor-pointer"
               >
                 Tozalash
               </button>
